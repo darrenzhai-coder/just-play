@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
+import CelebrationConfetti from '../../components/CelebrationConfetti.vue'
 import FeaturePage from '../../components/FeaturePage.vue'
 import { useDocumentVisibility } from '../../composables/visibility'
 import { ClickerGame } from '../../modules/clicker'
 import { soundPlayer } from '../../services/audio'
-import { readStorage, writeStorage } from '../../services/storage'
+import { vibrate } from '../../services/haptics'
+import { readStorage } from '../../services/storage'
+import { writeStorageWithFeedback as writeStorage } from '../../services/storageFeedback'
 import { useAppStore } from '../../stores/app'
 
 const app = useAppStore()
@@ -21,6 +24,7 @@ const target = reactive({ x: 0, y: 0, visible: false })
 let clockTimer: ReturnType<typeof setInterval> | undefined
 let moveTimer: ReturnType<typeof setInterval> | undefined
 let resizeObserver: ResizeObserver | undefined
+let finishFeedbackPlayed = false
 
 function sync(): void { Object.assign(state, game.snapshot()) }
 function clearTimers(): void {
@@ -49,6 +53,11 @@ function endGame(): void {
     highScore.value = state.score
     writeStorage('clicker-high-score', highScore.value)
   }
+  if (!finishFeedbackPlayed) {
+    finishFeedbackPlayed = true
+    if (!app.muted) soundPlayer.play('finish')
+    vibrate([15, 35, 20], app.featureSettings.haptics)
+  }
 }
 function startTimers(): void {
   clearTimers()
@@ -69,6 +78,7 @@ async function startGame(): Promise<void> {
   if (state.status === 'running') return
   clearTimers()
   if (!game.start(Date.now())) return
+  finishFeedbackPlayed = false
   sync()
   await nextTick()
   moveTarget()
@@ -78,7 +88,7 @@ function hitTarget(): void {
   if (!game.hit(Date.now())) { endGame(); return }
   sync()
   if (!app.muted) soundPlayer.play('hit')
-  if ('vibrate' in navigator) navigator.vibrate(6)
+  vibrate(6, app.featureSettings.haptics)
   moveTarget()
 }
 watch(isVisible, (visible) => {
@@ -103,7 +113,7 @@ onBeforeUnmount(() => { clearTimers(); resizeObserver?.disconnect() })
     </div>
     <div class="clicker-stats" aria-live="polite">
       <div><span>剩余时间</span><strong class="time" data-testid="clicker-time">{{ Math.ceil(state.remainingMs / 1000) }}<small>s</small></strong></div>
-      <div><span>当前得分</span><strong data-testid="clicker-score">{{ state.score }}</strong></div>
+      <div><span>当前得分</span><strong class="number-pulse" :key="state.score" data-testid="clicker-score">{{ state.score }}</strong></div>
       <div><span>当前连击</span><strong class="combo">{{ state.combo }}<small>×</small></strong></div>
       <div><span>最高连击</span><strong>{{ state.maxCombo }}<small>×</small></strong></div>
     </div>
@@ -115,6 +125,7 @@ onBeforeUnmount(() => { clearTimers(); resizeObserver?.disconnect() })
         <button class="button start-button" type="button" data-testid="start-clicker" @click="startGame"><AppIcon name="play" :size="18" />开始挑战</button><small>点击开始后才计时</small>
       </div>
       <div v-if="state.status === 'finished'" class="game-overlay result-overlay" data-testid="clicker-result" aria-live="assertive">
+        <CelebrationConfetti :active="state.status === 'finished'" />
         <span class="result-kicker">TIME'S UP!</span><h3>快乐结算</h3><div class="result-score">{{ state.score }}<span>分</span></div><p>本局最高 {{ state.maxCombo }} 连击 · 历史最高 {{ highScore }} 分</p>
         <button class="button start-button" type="button" data-testid="restart-clicker" @click="startGame"><AppIcon name="reset" :size="18" />再玩一次</button>
       </div>

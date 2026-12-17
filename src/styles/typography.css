@@ -1,0 +1,76 @@
+@font-face {
+  font-family: "JustPlayDisplay";
+  src: url("../assets/just-play-display.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --text-caption: 10px;
+  --text-small: 12px;
+  --text-body: 14px;
+  --text-lead: 16px;
+  --text-title: 20px;
+  --text-display: 28px;
+  --text-headline: 40px;
+  --text-hero: 64px;
+  --on-accent: #fff;
+}
+:root[data-theme='dark'] { --on-accent: #17151f; }
+
+/* Central normalization for legacy scoped declarations. */
+.feature-heading p, .card-category, .game-label, .best-score span,
+.clicker-stats span, .clicker-stats small, .game-overlay > small, .result-kicker, .clicker-tip,
+.keyboard-tip, .muyu-copy > span, .hit-label, .muyu-counts small, .control-row p,
+.range-labels, .quiet-note p, .collection-badge, .toy-tab small, .toy-subtitle,
+.memory-footer small, .answer-edition, .step-label, .question-meta, .answer-note,
+.book-kicker, .book-page small, .history-heading h3 span, .history-heading button,
+.history-index, .answer-history time, .history-empty, .option-count,
+.panel-heading > span, .panel-heading h3 span, .option-number, .options-hint,
+.draw-kicker, .draw-panel > small, .panel-heading button, .history-list li > span,
+.history-list time, .local-badge, .timer-value small, .pomodoro-settings > p,
+.notification-box p, .notification-button, .notification-ok, .notes-toolbar,
+.note-card time, .eyebrow, .eyebrow b, .hero-hint, .toy-main span,
+.art-label small, .section-kicker, .heading-count, .home-footer, .home-footer small,
+.sidebar-note span, .settings-button span, .brand small, .button-small,
+.nav-link span {
+  font-size: var(--text-caption) !important;
+}
+
+.card-copy p, .setting-row p, .data-settings p, .game-overlay p, .game-intro p,
+.bubble-stats span, .celebration div span, .muyu-copy p, .control-row strong,
+.auto-control label, .childhood-intro p, .toy-copy > p, .play-result, .memory-footer,
+.answer-intro p, .question-panel label, .book-question, .answer-history li strong,
+.answer-history li p, .tool-intro p, .option-input, .add-option .field,
+.result-label, .history-list strong, .mode-tabs button, .timer-value > span,
+.phase-message, .next-phase, .duration-fields label, .notification-box strong,
+.notes-empty p, .note-body, .hero-description, .section-heading > p,
+.personal-block > h3, .empty-state p, .help-privacy, .field-error,
+.storage-warning, .note-card .note-title {
+  font-size: var(--text-body) !important;
+}
+
+.card-copy small, .clicker-stats small, .muyu-counts span, .timer-value small,
+.note-card time, .home-footer small, .brand small, .settings-button span,
+.button-small, .field-error, .help-privacy {
+  font-size: var(--text-small) !important;
+}
+
+.button, .nav-link, .sidebar-note p, .hero-tagline, .empty-state p,
+.auto-control label, .mode-tabs button, .card-category {
+  font-weight: 600 !important;
+}
+.result-kicker, .result-score, .toy-main span, .art-label { font-weight: 800 !important; }
+.button { color: var(--on-accent); }
+.section-kicker, .eyebrow, .feature-heading p, .game-label { letter-spacing: 1.2px !important; }
+.hero { box-shadow: var(--shadow-stage) !important; }
+
+:root[data-display-font='true'] .brand strong,
+:root[data-display-font='true'] .hero h1,
+:root[data-display-font='true'] .section-heading h2,
+:root[data-display-font='true'] .feature-heading h1,
+:root[data-display-font='true'] .toy-copy h3 {
+  font-family: "JustPlayDisplay", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-weight: 400;
+}

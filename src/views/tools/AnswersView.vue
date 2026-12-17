@@ -5,8 +5,13 @@ import FeaturePage from '../../components/FeaturePage.vue'
 import {
   appendAnswerHistory, isAnswerBookData, pickAnswer, type AnswerBookData, type AnswerRecord,
 } from '../../modules/answerBook'
-import { readStorage, writeStorage } from '../../services/storage'
+import { soundPlayer } from '../../services/audio'
+import { vibrate } from '../../services/haptics'
+import { readStorage } from '../../services/storage'
+import { writeStorageWithFeedback as writeStorage } from '../../services/storageFeedback'
+import { useAppStore } from '../../stores/app'
 
+const app = useAppStore()
 const saved = readStorage<AnswerBookData>('answer-book', { history: [] }, isAnswerBookData)
 const history = ref<AnswerRecord[]>(saved.history.map((record) => ({ ...record })))
 const question = ref('')
@@ -24,12 +29,16 @@ function openBook(): void {
   currentQuestion.value = question.value.trim()
   currentAnswer.value = ''
   isOpening.value = true
+  if (!app.muted) soundPlayer.play('page')
+  vibrate(8, app.featureSettings.haptics)
   openTimer = setTimeout(() => {
     const answer = pickAnswer()
     currentAnswer.value = answer
     history.value = appendAnswerHistory(
       history.value, currentQuestion.value, answer, Date.now(), crypto.randomUUID(),
     )
+    if (!app.muted) soundPlayer.play('reveal')
+    vibrate([10, 30, 15], app.featureSettings.haptics)
     isOpening.value = false
     openTimer = undefined
   }, 700)
@@ -139,6 +148,12 @@ onBeforeUnmount(() => {
 .book-page strong { margin: auto 0; padding: 8px 0 20px; font-family: "STKaiti", "KaiTi", serif; font-size: 27px; line-height: 1.5; overflow-wrap: anywhere; }
 .book-page small { margin-top: auto; color: #a0959f; font-size: 9px; letter-spacing: 1px; }
 .opening .book-page { animation: turning-page .7s ease-in-out; }.opening .book-sparkle { animation: sparkle-spin .7s linear; }
+.opening .book-question { animation: question-out 150ms ease both; }
+.revealed .book-page strong { font-weight: 600; animation: answer-reveal 200ms var(--motion-ease) both; }
+.revealed .book-page::before { content: ''; position: absolute; z-index: 1; inset: 0; background: linear-gradient(105deg, transparent 30%, #ffffffa0 50%, transparent 70%); opacity: 0; transform: translateX(-100%); pointer-events: none; animation: page-sheen 400ms ease-out 100ms both; }
+@keyframes question-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes answer-reveal { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes page-sheen { 0% { opacity: 0; transform: translateX(-100%); } 30% { opacity: .65; } 100% { opacity: 0; transform: translateX(100%); } }
 .answer-history { margin-top: 18px; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 23px; }
 .history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .history-heading h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; }.history-heading h3 .app-icon { color: var(--primary); }.history-heading h3 span { color: var(--muted); font-size: 9px; font-weight: 400; }

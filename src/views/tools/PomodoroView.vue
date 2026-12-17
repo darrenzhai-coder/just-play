@@ -9,7 +9,8 @@ import {
   type PomodoroMode, type PomodoroSnapshot,
 } from '../../modules/pomodoro'
 import { soundPlayer } from '../../services/audio'
-import { readStorage, writeStorage } from '../../services/storage'
+import { readStorage } from '../../services/storage'
+import { hasStorageError, writeStorageWithFeedback as writeStorage } from '../../services/storageFeedback'
 import { useAppStore } from '../../stores/app'
 
 const app = useAppStore()
@@ -101,7 +102,7 @@ onBeforeUnmount(() => { update(); persist(); stopClock(); document.title = appTi
 
 <template>
   <FeaturePage>
-    <div class="tool-intro"><div><span>FOCUS A LITTLE</span><h2>一段时间，只做一件事。</h2><p>专注时认真，休息时安心。</p></div><span class="local-badge"><AppIcon name="check" :size="15" />刷新自动恢复</span></div>
+    <div class="tool-intro"><div><span>FOCUS A LITTLE</span><h2>一段时间，只做一件事。</h2><p>专注时认真，休息时安心。</p></div><span class="local-badge"><AppIcon :name="hasStorageError ? 'help' : 'check'" :size="15" />{{ hasStorageError ? '更改尚未保存' : '刷新自动恢复' }}</span></div>
     <div class="pomodoro-layout">
       <section class="timer-card" :class="`mode-${state.mode}`">
         <div class="mode-tabs" role="group" aria-label="计时模式"><button type="button" :class="{ active: state.mode === 'work' }" :aria-pressed="state.mode === 'work'" @click="switchMode('work')">专注</button><button type="button" :class="{ active: state.mode === 'break' }" :aria-pressed="state.mode === 'break'" @click="switchMode('break')">休息</button></div>

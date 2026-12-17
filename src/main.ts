@@ -4,6 +4,7 @@ import App from './App.vue'
 import { router } from './router'
 import { soundPlayer } from './services/audio'
 import './styles/global.css'
+import './styles/typography.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')
 

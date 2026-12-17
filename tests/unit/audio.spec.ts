@@ -98,4 +98,26 @@ describe('音效播放音量与时机', () => {
     const starts = fake.oscillators.slice(2).map((node) => node.start.mock.calls[0]?.[0])
     expect(starts).toEqual([10, 10.07, 10.14])
   })
+
+  it.each([
+    ['page', .09], ['reveal', .22], ['spin', .18], ['rattle', .05],
+  ] as const)('%s 使用独立包络且按当前时间调度', (kind, duration) => {
+    player.play(kind)
+    expect(fake.oscillators[0]?.start).toHaveBeenCalledWith(10)
+    expect(fake.oscillators[0]?.stop).toHaveBeenCalledWith(10 + duration)
+  })
+
+  it('结算音为四音序列且恢复期间同类音不堆积', async () => {
+    player.play('finish')
+    expect(fake.oscillators).toHaveLength(4)
+    fake.oscillators.slice(0, 4).forEach((node, index) => {
+      expect(node.start.mock.calls[0]?.[0]).toBeCloseTo(10 + index * .055, 5)
+    })
+    fake.oscillators = []
+    fake.state = 'suspended'
+    fake.resume = () => Promise.resolve().then(() => { fake.state = 'running' })
+    player.play('wood')
+    player.play('wood')
+    await vi.waitFor(() => expect(fake.oscillators).toHaveLength(2))
+  })
 })

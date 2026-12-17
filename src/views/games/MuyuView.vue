@@ -4,12 +4,15 @@ import AppIcon from '../../components/AppIcon.vue'
 import FeaturePage from '../../components/FeaturePage.vue'
 import { useDocumentVisibility } from '../../composables/visibility'
 import { soundPlayer } from '../../services/audio'
-import { readStorage, writeStorage } from '../../services/storage'
+import { vibrate } from '../../services/haptics'
+import { readStorage } from '../../services/storage'
+import { hasStorageError, writeStorageWithFeedback as writeStorage } from '../../services/storageFeedback'
 import { useAppStore } from '../../stores/app'
 
 const app = useAppStore()
 const { isVisible } = useDocumentVisibility()
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 const totalCount = ref(readStorage('muyu-total', 0, isCount))
 const sessionCount = ref(0)
 const autoEnabled = ref(false)
@@ -23,7 +26,7 @@ function strike(): void {
   totalCount.value += 1
   writeStorage('muyu-total', totalCount.value)
   if (!app.muted && app.featureSettings.muyuSound) soundPlayer.play('wood')
-  if ('vibrate' in navigator && !autoEnabled.value) navigator.vibrate(10)
+  if (!autoEnabled.value) vibrate(10, app.featureSettings.haptics)
   const id = ++rippleId
   ripples.value.push(id)
   window.setTimeout(() => { ripples.value = ripples.value.filter((item) => item !== id) }, 650)
@@ -74,9 +77,9 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <div class="muyu-counts" aria-live="polite">
-          <div><span>本次</span><strong data-testid="session-count">{{ sessionCount }}</strong><button type="button" aria-label="重置本次计数" title="重置本次" @click="sessionCount = 0"><AppIcon name="reset" :size="15" /></button></div>
+          <div><span>本次</span><strong class="number-pulse" :key="sessionCount" data-testid="session-count">{{ sessionCount }}</strong><button type="button" aria-label="重置本次计数" title="重置本次" @click="sessionCount = 0"><AppIcon name="reset" :size="15" /></button></div>
           <i />
-          <div><span>累计功德</span><strong data-testid="total-count">{{ totalCount }}</strong><small>已保存</small></div>
+          <div><span>累计功德</span><strong data-testid="total-count">{{ totalCount }}</strong><small>{{ hasStorageError ? '保存失败' : '已保存' }}</small></div>
         </div>
       </section>
       <aside class="muyu-controls">

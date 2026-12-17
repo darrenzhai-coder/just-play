@@ -1,28 +1,26 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
+import CelebrationConfetti from '../../components/CelebrationConfetti.vue'
 import FeaturePage from '../../components/FeaturePage.vue'
 import { countPopped, createBubbleSheet, pressBubble } from '../../modules/bubble'
 import { soundPlayer } from '../../services/audio'
+import { vibrate } from '../../services/haptics'
 import { useAppStore } from '../../stores/app'
 
 const total = 96
 const app = useAppStore()
 const bubbles = ref(createBubbleSheet(total))
 const isPressing = ref(false)
+const showCelebration = ref(false)
 const poppedCount = computed(() => countPopped(bubbles.value))
 const completed = computed(() => poppedCount.value === total)
-const confetti = Array.from({ length: 16 }, (_, index) => ({
-  id: index,
-  left: `${8 + (index * 37) % 86}%`,
-  delay: `${(index % 6) * 45}ms`,
-  color: ['#6c5ce7', '#ef765f', '#68c9ad'][index % 3] ?? '#6c5ce7',
-}))
+let celebrationTimer: ReturnType<typeof setTimeout> | undefined
 
 function press(index: number): void {
   if (!pressBubble(bubbles.value, index)) return
   if (!app.muted) soundPlayer.play('bubble')
-  if ('vibrate' in navigator) navigator.vibrate(8)
+  vibrate(8, app.featureSettings.haptics)
 }
 function startPress(index: number, event: PointerEvent): void {
   if (event.button !== 0 && event.pointerType === 'mouse') return
@@ -37,17 +35,27 @@ function movePress(event: PointerEvent): void {
 }
 function stopPress(): void { isPressing.value = false }
 function reset(): void {
+  if (celebrationTimer !== undefined) clearTimeout(celebrationTimer)
+  celebrationTimer = undefined
+  showCelebration.value = false
   bubbles.value = createBubbleSheet(total)
   isPressing.value = false
 }
 watch(completed, (value) => {
-  if (value && !app.muted) soundPlayer.play('success')
+  if (!value || showCelebration.value) return
+  if (celebrationTimer !== undefined) clearTimeout(celebrationTimer)
+  celebrationTimer = setTimeout(() => {
+    showCelebration.value = true
+    celebrationTimer = undefined
+    if (!app.muted) soundPlayer.play('success')
+  }, 80)
 })
 onMounted(() => {
   window.addEventListener('pointerup', stopPress)
   window.addEventListener('pointercancel', stopPress)
 })
 onBeforeUnmount(() => {
+  if (celebrationTimer !== undefined) clearTimeout(celebrationTimer)
   window.removeEventListener('pointerup', stopPress)
   window.removeEventListener('pointercancel', stopPress)
 })
@@ -60,12 +68,13 @@ onBeforeUnmount(() => {
       <button class="button button-secondary" type="button" data-testid="reset-bubbles" @click="reset"><AppIcon name="reset" :size="18" />换一张</button>
     </div>
     <div class="bubble-stats">
-      <div><strong data-testid="bubble-count">{{ poppedCount }}</strong><span>/ {{ total }} 已挤破</span></div>
-      <div class="bubble-progress" role="progressbar" aria-label="挤破进度" :aria-valuenow="poppedCount" :aria-valuemax="total"><span :style="{ width: `${poppedCount / total * 100}%` }" /></div>
+      <div><strong class="number-pulse" :key="poppedCount" data-testid="bubble-count">{{ poppedCount }}</strong><span>/ {{ total }} 已挤破</span></div>
+      <button v-if="showCelebration" class="button button-small replay-badge" type="button" data-testid="replay-bubbles" @click="reset"><AppIcon name="reset" :size="16" />再来一张</button>
+      <div v-else class="bubble-progress" role="progressbar" aria-label="挤破进度" :aria-valuenow="poppedCount" :aria-valuemax="total"><span :style="{ width: `${poppedCount / total * 100}%` }" /></div>
     </div>
-    <div class="bubble-wrap" :class="{ completed }">
-      <div v-if="completed" class="celebration" aria-live="polite">
-        <span v-for="item in confetti" :key="item.id" class="confetti" :style="{ left: item.left, backgroundColor: item.color, animationDelay: item.delay }" />
+    <div class="bubble-wrap" :class="{ completed: showCelebration }">
+      <div v-if="showCelebration" class="celebration" aria-live="polite">
+        <CelebrationConfetti :active="showCelebration" />
         <div><AppIcon name="sparkles" :size="27" /><strong>啵！全部捏完啦</strong><span>烦恼清空，快乐满格。</span></div>
       </div>
       <div class="bubble-sheet" data-testid="bubble-sheet" @pointermove="movePress" @pointerleave="stopPress">

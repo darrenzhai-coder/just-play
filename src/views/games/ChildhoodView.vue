@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import type { IconName } from '../../assets/icons'
 import AppIcon from '../../components/AppIcon.vue'
 import FeaturePage from '../../components/FeaturePage.vue'
@@ -10,7 +11,11 @@ import {
   emptyPlayCounts, incrementPlayCount, isChildhoodData, pickToyResult, toyIds, toyPlayDurations,
   type ChildhoodData, type PlayCounts, type ToyId,
 } from '../../modules/childhood'
-import { readStorage, writeStorage } from '../../services/storage'
+import { soundPlayer } from '../../services/audio'
+import { vibrate } from '../../services/haptics'
+import { readStorage } from '../../services/storage'
+import { writeStorageWithFeedback as writeStorage } from '../../services/storageFeedback'
+import { useAppStore } from '../../stores/app'
 
 interface ToyMeta {
   id: ToyId
@@ -41,9 +46,15 @@ const toys: Record<ToyId, ToyMeta> = {
   },
 }
 const toyList = Object.values(toys)
+const app = useAppStore()
+const route = useRoute()
+const requestedToy = route.query.toy
+const initialToy: ToyId = requestedToy === 'top' || requestedToy === 'copter' || requestedToy === 'fortune'
+  ? requestedToy
+  : 'copter'
 const saved = readStorage<ChildhoodData>('childhood', { counts: emptyPlayCounts() }, isChildhoodData)
 const counts = ref<PlayCounts>({ ...saved.counts })
-const selectedToy = ref<ToyId>('copter')
+const selectedToy = ref<ToyId>(initialToy)
 const selectedMeta = computed(() => toys[selectedToy.value])
 const totalPlays = computed(() => toyIds.reduce((total, toy) => total + counts.value[toy], 0))
 const isPlaying = ref(false)
@@ -69,10 +80,14 @@ function play(): void {
   result.value = ''
   isPlaying.value = true
   counts.value = incrementPlayCount(counts.value, toy)
+  if (!app.muted) soundPlayer.play(toy === 'fortune' ? 'page' : toy === 'top' ? 'rattle' : 'spin')
+  vibrate(12, app.featureSettings.haptics)
   playTimer = setTimeout(() => {
     result.value = pickToyResult(toy)
     isPlaying.value = false
     playTimer = undefined
+    if (!app.muted) soundPlayer.play('reveal')
+    vibrate([12, 35, 18], app.featureSettings.haptics)
   }, toyPlayDurations[toy])
 }
 onBeforeUnmount(clearPlayTimer)
@@ -138,7 +153,7 @@ onBeforeUnmount(clearPlayTimer)
 .toy-tab:hover { transform: translateY(-2px); }.toy-tab.active { background: var(--coral-soft); border-color: color-mix(in srgb, var(--coral) 45%, var(--line)); }
 .toy-tab-icon { width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; color: var(--coral); background: var(--coral-soft); border-radius: 13px; }.toy-tab.active .toy-tab-icon { color: #fff; background: var(--coral); }
 .toy-tab strong, .toy-tab small { display: block; }.toy-tab strong { font-size: 13px; }.toy-tab small { margin-top: 4px; color: var(--muted); font-size: 9px; }
-.toy-stage { --toy-accent: var(--mint-dark); --toy-soft: var(--mint-soft); position: relative; min-height: 405px; display: grid; grid-template-columns: 1.1fr .9fr; overflow: hidden; background: var(--toy-soft); border: 1px solid color-mix(in srgb, var(--toy-accent) 18%, var(--line)); border-radius: 26px; }
+.toy-stage { --toy-accent: var(--mint-dark); --toy-soft: var(--mint-soft); position: relative; min-height: 405px; display: grid; grid-template-columns: 1.1fr .9fr; overflow: hidden; background: var(--toy-soft); border: 1px solid color-mix(in srgb, var(--toy-accent) 18%, var(--line)); border-radius: 26px; box-shadow: var(--shadow-stage); }
 .toy-top { --toy-accent: var(--coral); --toy-soft: var(--coral-soft); }.toy-fortune { --toy-accent: var(--primary); --toy-soft: var(--primary-soft); }
 .stage-doodles { position: absolute; inset: 0; pointer-events: none; }
 .stage-doodles span { position: absolute; color: var(--toy-accent); font-size: 25px; opacity: .45; }.stage-doodles span:first-child { left: 7%; top: 12%; }.stage-doodles span:nth-of-type(2) { left: 43%; bottom: 12%; }

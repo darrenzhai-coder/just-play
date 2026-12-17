@@ -3,6 +3,7 @@ import { computed, inject, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from './AppIcon.vue'
 import AppModal from './AppModal.vue'
+import { useFavoriteFeedback } from '../composables/favorite'
 import { immersiveKey } from '../composables/immersive'
 import { getFeatureByPath } from '../features/registry'
 import { useAppStore } from '../stores/app'
@@ -10,6 +11,7 @@ import { useAppStore } from '../stores/app'
 const route = useRoute()
 const router = useRouter()
 const app = useAppStore()
+const { burstingId, toggleFavorite } = useFavoriteFeedback()
 const immersive = inject(immersiveKey)
 const helpOpen = ref(false)
 const feature = computed(() => getFeatureByPath(route.path))
@@ -27,7 +29,7 @@ onUnmounted(() => immersive?.setImmersive(false))
         <div><h1>{{ feature.name }}</h1><p>{{ feature.category === 'game' ? 'PLAY MODE' : 'LITTLE TOOL' }}</p></div>
       </div>
       <div class="feature-actions">
-        <button class="icon-button" type="button" :aria-label="app.isFavorite(feature.id) ? '取消收藏' : '收藏'" :aria-pressed="app.isFavorite(feature.id)" data-testid="favorite-feature" @click="app.toggleFavorite(feature.id)">
+        <button class="icon-button" :class="{ 'favorite-burst': burstingId === feature.id }" type="button" :aria-label="app.isFavorite(feature.id) ? '取消收藏' : '收藏'" :aria-pressed="app.isFavorite(feature.id)" data-testid="favorite-feature" @click="toggleFavorite(feature.id, feature.name)">
           <AppIcon name="heart" :class="{ filled: app.isFavorite(feature.id) }" />
         </button>
         <button class="icon-button" type="button" aria-label="查看帮助" @click="helpOpen = true"><AppIcon name="help" /></button>

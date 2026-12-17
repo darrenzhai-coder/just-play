@@ -42,4 +42,22 @@ describe('全局状态与持久化', () => {
     expect(store.featureSettings.muyuInterval).toBe(800)
     expect(window.localStorage.getItem('just-play:app')).toBeNull()
   })
+
+  it('旧版设置缺少震动字段时保留数据并回填默认值', () => {
+    window.localStorage.setItem('just-play:app', JSON.stringify({
+      version: 1,
+      data: {
+        theme: 'dark', muted: false, favorites: ['bubble'], recent: [],
+        featureSettings: {
+          muyuSound: true, muyuInterval: 800,
+          pomodoroWorkMinutes: 25, pomodoroBreakMinutes: 5,
+        },
+      },
+    }))
+    setActivePinia(createPinia())
+    const store = useAppStore()
+    expect(store.featureSettings.haptics).toBe(true)
+    expect(store.favorites).toEqual(['bubble'])
+    expect(store.theme).toBe('dark')
+  })
 })

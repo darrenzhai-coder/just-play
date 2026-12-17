@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router'
 import AppIcon from './components/AppIcon.vue'
 import AppModal from './components/AppModal.vue'
 import AppSidebar from './components/AppSidebar.vue'
+import GlobalToast from './components/GlobalToast.vue'
+import StorageWarning from './components/StorageWarning.vue'
 import { immersiveKey } from './composables/immersive'
 import { getFeatureByPath } from './features/registry'
 import { useAppStore } from './stores/app'
@@ -35,9 +37,15 @@ function clearData(): void {
     <a class="skip-link" href="#main-content">跳到主要内容</a>
     <AppSidebar v-if="!isImmersive" @settings="settingsOpen = true" />
     <main id="main-content" class="main-content" tabindex="-1">
-      <RouterView />
+      <RouterView v-slot="{ Component }">
+        <Transition name="route" mode="out-in">
+          <component :is="Component" :key="route.path" />
+        </Transition>
+      </RouterView>
     </main>
 
+    <GlobalToast />
+    <StorageWarning />
     <AppModal :open="settingsOpen" title="游乐场设置" @close="settingsOpen = false">
       <div class="setting-row">
         <div><strong>外观主题</strong><p>选一种看着舒服的颜色</p></div>
@@ -47,8 +55,20 @@ function clearData(): void {
         </button>
       </div>
       <div class="setting-row">
+        <div><strong>展示字体</strong><p>本地中文标题字体，关闭后使用系统字体</p></div>
+        <button class="switch" type="button" role="switch" :aria-checked="app.featureSettings.displayFont" aria-label="展示字体" data-testid="display-font-toggle" @click="app.updateFeatureSettings({ displayFont: !app.featureSettings.displayFont })">
+          <span />
+        </button>
+      </div>
+      <div class="setting-row">
         <div><strong>全局声音</strong><p>关闭后所有游戏保持安静</p></div>
         <button class="switch" type="button" role="switch" :aria-checked="!app.muted" aria-label="全局声音" @click="app.toggleMuted">
+          <span />
+        </button>
+      </div>
+      <div class="setting-row">
+        <div><strong>轻微震动</strong><p>设备支持时提供触感反馈，独立于声音</p></div>
+        <button class="switch" type="button" role="switch" :aria-checked="app.featureSettings.haptics" aria-label="轻微震动" data-testid="haptics-toggle" @click="app.updateFeatureSettings({ haptics: !app.featureSettings.haptics })">
           <span />
         </button>
       </div>
@@ -70,6 +90,10 @@ function clearData(): void {
 <style scoped>
 .main-content { min-height: 100dvh; margin-left: var(--sidebar-width); outline: none; }
 .is-immersive .main-content { margin-left: 0; }
+.route-enter-active { transition: opacity 180ms ease, transform 180ms var(--motion-ease); }
+.route-leave-active { transition: opacity var(--motion-exit) ease, transform var(--motion-exit) var(--motion-ease); }
+.route-enter-from { opacity: 0; transform: translateY(4px); }
+.route-leave-to { opacity: 0; transform: translateY(-4px); }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .setting-row strong, .data-settings strong { font-size: 14px; }
 .setting-row p, .data-settings p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }

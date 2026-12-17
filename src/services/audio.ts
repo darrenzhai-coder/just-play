@@ -1,4 +1,6 @@
-export type SoundKind = 'bubble' | 'wood' | 'hit' | 'success'
+export type SoundKind =
+  | 'bubble' | 'wood' | 'hit' | 'success'
+  | 'page' | 'reveal' | 'finish' | 'spin' | 'rattle'
 
 interface ToneSettings {
   frequency: number
@@ -8,17 +10,23 @@ interface ToneSettings {
   type: OscillatorType
 }
 
-const toneSettings: Record<Exclude<SoundKind, 'success'>, ToneSettings> = {
+const toneSettings: Record<Exclude<SoundKind, 'success' | 'finish'>, ToneSettings> = {
   bubble: { frequency: 310, end: 90, duration: .07, volume: .22, type: 'sine' },
   wood: { frequency: 190, end: 75, duration: .16, volume: .38, type: 'triangle' },
   hit: { frequency: 480, end: 760, duration: .06, volume: .2, type: 'sine' },
+  page: { frequency: 240, end: 520, duration: .09, volume: .14, type: 'triangle' },
+  reveal: { frequency: 392, end: 784, duration: .22, volume: .16, type: 'sine' },
+  spin: { frequency: 120, end: 260, duration: .18, volume: .12, type: 'sawtooth' },
+  rattle: { frequency: 180, end: 120, duration: .05, volume: .1, type: 'square' },
 }
 
 const successNotes = [523, 659, 784]
+const finishNotes = [392, 523, 659, 880]
 const successVolume = .18
 
 export class SoundPlayer {
   private context: AudioContext | undefined
+  private pendingKinds = new Set<SoundKind>()
 
   private getContext(): AudioContext | undefined {
     try {
@@ -38,10 +46,12 @@ export class SoundPlayer {
     const context = this.getContext()
     if (!context) return
     if (context.state === 'suspended') {
-      // 恢复后再按最新时间轴调度，避免声音延迟、丢失或堆积齐响
+      if (this.pendingKinds.has(kind)) return
+      this.pendingKinds.add(kind)
       void context.resume().then(() => {
+        this.pendingKinds.delete(kind)
         if (context.state === 'running') this.emit(context, kind)
-      }).catch(() => undefined)
+      }).catch(() => { this.pendingKinds.delete(kind) })
       return
     }
     this.emit(context, kind)
@@ -49,18 +59,20 @@ export class SoundPlayer {
 
   private emit(context: AudioContext, kind: SoundKind): void {
     const now = context.currentTime
-    if (kind === 'success') {
-      successNotes.forEach((frequency, index) => {
-        this.tone(context, frequency, now + index * .07, .14, successVolume)
+    if (kind === 'success' || kind === 'finish') {
+      const notes = kind === 'success' ? successNotes : finishNotes
+      const spacing = kind === 'success' ? .07 : .055
+      notes.forEach((frequency, index) => {
+        this.tone(context, frequency, now + index * spacing, .18, successVolume)
       })
       return
     }
     const settings = toneSettings[kind]
-    this.tone(context, settings.frequency, now, settings.duration, settings.volume, settings.end, settings.type)
-    if (kind === 'wood') {
-      // 叠加高频泛音，让敲击声在小扬声器上也能听清
-      this.tone(context, 880, now, .06, settings.volume * .4, 420)
-    }
+    this.tone(
+      context, settings.frequency, now, settings.duration,
+      settings.volume, settings.end, settings.type,
+    )
+    if (kind === 'wood') this.tone(context, 880, now, .06, settings.volume * .4, 420)
   }
 
   private tone(

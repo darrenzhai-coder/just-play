@@ -2,9 +2,17 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
 import FeaturePage from '../../components/FeaturePage.vue'
-import { appendHistory, drawOption, isRandomData, validateOptions, type DrawRecord, type RandomData } from '../../modules/randomDecision'
-import { readStorage, writeStorage } from '../../services/storage'
+import {
+  appendHistory, drawOption, isRandomData, validateOptions,
+  type DrawRecord, type RandomData,
+} from '../../modules/randomDecision'
+import { soundPlayer } from '../../services/audio'
+import { vibrate } from '../../services/haptics'
+import { readStorage } from '../../services/storage'
+import { writeStorageWithFeedback as writeStorage } from '../../services/storageFeedback'
+import { useAppStore } from '../../stores/app'
 
+const app = useAppStore()
 const defaults: RandomData = { options: ['火锅', '寿司', '麻辣烫', '沙拉'], history: [] }
 const saved = readStorage<RandomData>('random', defaults, isRandomData)
 const options = ref([...saved.options])
@@ -18,7 +26,9 @@ let shuffleTimer: ReturnType<typeof setInterval> | undefined
 let resultTimer: ReturnType<typeof setTimeout> | undefined
 const optionError = computed(() => validateOptions(options.value))
 
-watch([options, history], () => writeStorage('random', { options: options.value, history: history.value }), { deep: true })
+watch([options, history], () => {
+  writeStorage('random', { options: options.value, history: history.value })
+}, { deep: true })
 function addOption(): void {
   const value = newOption.value.trim()
   if (!value) { inputError.value = '先输入一个非空选项'; return }
@@ -45,6 +55,8 @@ function draw(): void {
   clearTimers()
   isDrawing.value = true
   result.value = ''
+  if (!app.muted) soundPlayer.play('rattle')
+  vibrate(8, app.featureSettings.haptics)
   const candidates = options.value.map((option) => option.trim())
   let index = 0
   displayOption.value = candidates[0] ?? '…'
@@ -59,6 +71,8 @@ function draw(): void {
       result.value = picked
       displayOption.value = picked
       history.value = appendHistory(history.value, picked, Date.now(), crypto.randomUUID())
+      if (!app.muted) soundPlayer.play('reveal')
+      vibrate(10, app.featureSettings.haptics)
     }
     isDrawing.value = false
   }, 900)
@@ -105,6 +119,11 @@ onBeforeUnmount(clearTimers)
 .add-option { display: flex; gap: 8px; margin-top: 14px; }.add-option .field { min-width: 0; font-size: 11px; }.add-option .button { flex: 0 0 auto; }.options-hint { margin: 12px 0 0; color: var(--muted); font-size: 9px; }
 .draw-panel { position: relative; min-height: 390px; padding: 25px; display: flex; flex-direction: column; align-items: center; overflow: hidden; background: var(--primary-soft); border: 1px solid color-mix(in srgb, var(--primary) 17%, var(--line)); border-radius: 23px; text-align: center; }.draw-kicker { position: relative; z-index: 1; color: var(--primary); font-size: 8px; font-weight: 850; letter-spacing: 2.5px; }.decision-orbit { position: absolute; width: 240px; height: 240px; top: 50px; border: 1px dashed color-mix(in srgb, var(--primary) 22%, transparent); border-radius: 50%; }.decision-orbit i { position: absolute; width: 12px; height: 12px; background: var(--coral); border: 3px solid var(--surface); border-radius: 50%; }.decision-orbit i:nth-child(1) { top: 17px; left: 45px; }.decision-orbit i:nth-child(2) { right: -5px; top: 110px; background: var(--mint); }.decision-orbit i:nth-child(3) { bottom: 5px; left: 58px; background: var(--primary); }.drawing .decision-orbit { animation: orbit-spin 1s linear infinite; }
 .draw-result { position: relative; z-index: 1; min-height: 195px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; align-content: center; gap: 5px; }.draw-result strong { max-width: 100%; color: var(--primary); font-size: clamp(25px, 3vw, 35px); line-height: 1.35; overflow-wrap: anywhere; }.draw-result strong.placeholder { color: color-mix(in srgb, var(--primary) 55%, transparent); font-size: 22px; }.result-label { color: var(--muted); font-size: 12px; }.drawing .draw-result strong { animation: result-pulse .15s alternate infinite; }
+.draw-result::after { content: ''; position: absolute; inset: 12px -8px; border: 2px solid var(--primary-vivid); border-radius: 18px; opacity: 0; pointer-events: none; }
+.has-result .draw-result strong { animation: decision-stop 250ms var(--motion-spring); }
+.has-result .draw-result::after { animation: decision-flash 450ms ease-out; }
+@keyframes decision-stop { from { transform: scale(1.08); } to { transform: scale(1); } }
+@keyframes decision-flash { 0%, 100% { opacity: 0; } 35% { opacity: .75; } }
 .draw-button { position: relative; z-index: 1; min-width: 150px; box-shadow: 0 5px 0 var(--primary-dark); }.draw-panel > small { position: relative; z-index: 1; margin-top: 14px; color: var(--muted); font-size: 9px; }
 .history-panel { margin-top: 18px; }.panel-heading button { display: flex; align-items: center; gap: 5px; padding: 6px 8px; color: var(--muted); background: transparent; border: 0; border-radius: 7px; font-size: 10px; cursor: pointer; }.panel-heading button:hover { color: var(--danger); background: var(--coral-soft); }.history-list { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 20px; list-style: none; }.history-list li { min-width: 0; padding: 8px 4px; display: flex; align-items: center; gap: 9px; border-bottom: 1px solid var(--line); }.history-list li > span { color: var(--muted); font-size: 9px; }.history-list strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }.history-list time { margin-left: auto; color: var(--muted); font-size: 9px; }.history-empty { padding: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); background: var(--surface-hover); border-radius: 10px; font-size: 10px; }
 @keyframes orbit-spin { to { transform: rotate(360deg); } }@keyframes result-pulse { to { opacity: .55; transform: scale(.96); } }

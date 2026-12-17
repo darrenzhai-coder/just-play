@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { clearStorage, readStorage, writeStorage } from '../services/storage'
 import { getFeature } from '../features/registry'
+import { clearStorage, readStorage } from '../services/storage'
+import { writeStorageWithFeedback as writeStorage } from '../services/storageFeedback'
 
 export type Theme = 'light' | 'dark'
 export interface RecentItem { id: string; visitedAt: number }
@@ -10,6 +11,8 @@ export interface FeatureSettings {
   muyuInterval: number
   pomodoroWorkMinutes: number
   pomodoroBreakMinutes: number
+  haptics: boolean
+  displayFont: boolean
 }
 interface AppData {
   theme: Theme
@@ -21,7 +24,10 @@ interface AppData {
 
 const defaults: AppData = {
   theme: 'light', muted: false, favorites: [], recent: [],
-  featureSettings: { muyuSound: true, muyuInterval: 800, pomodoroWorkMinutes: 25, pomodoroBreakMinutes: 5 },
+  featureSettings: {
+    muyuSound: true, muyuInterval: 800, pomodoroWorkMinutes: 25,
+    pomodoroBreakMinutes: 5, haptics: true, displayFont: true,
+  },
 }
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string')
@@ -40,13 +46,21 @@ function isAppData(value: unknown): value is AppData {
         && typeof entry.visitedAt === 'number' && Number.isFinite(entry.visitedAt)
     })
     && settings !== undefined && typeof settings.muyuSound === 'boolean'
-    && typeof settings.muyuInterval === 'number' && settings.muyuInterval >= 300 && settings.muyuInterval <= 3000
-    && typeof settings.pomodoroWorkMinutes === 'number' && settings.pomodoroWorkMinutes >= 1 && settings.pomodoroWorkMinutes <= 120
-    && typeof settings.pomodoroBreakMinutes === 'number' && settings.pomodoroBreakMinutes >= 1 && settings.pomodoroBreakMinutes <= 120
+    && typeof settings.muyuInterval === 'number'
+    && settings.muyuInterval >= 300 && settings.muyuInterval <= 3000
+    && typeof settings.pomodoroWorkMinutes === 'number'
+    && settings.pomodoroWorkMinutes >= 1 && settings.pomodoroWorkMinutes <= 120
+    && typeof settings.pomodoroBreakMinutes === 'number'
+    && settings.pomodoroBreakMinutes >= 1 && settings.pomodoroBreakMinutes <= 120
+    && (settings.haptics === undefined || typeof settings.haptics === 'boolean')
+    && (settings.displayFont === undefined || typeof settings.displayFont === 'boolean')
 }
 
 function freshDefaults(): AppData {
-  return { ...defaults, favorites: [], recent: [], featureSettings: { ...defaults.featureSettings } }
+  return {
+    ...defaults, favorites: [], recent: [],
+    featureSettings: { ...defaults.featureSettings },
+  }
 }
 
 export const useAppStore = defineStore('app', () => {
@@ -54,8 +68,11 @@ export const useAppStore = defineStore('app', () => {
   const theme = ref(saved.theme)
   const muted = ref(saved.muted)
   const favorites = ref([...saved.favorites])
-  const recent = ref(saved.recent.map((item) => ({ ...item })).sort((a, b) => b.visitedAt - a.visitedAt).slice(0, 6))
-  const featureSettings = ref({ ...saved.featureSettings })
+  const recent = ref(
+    saved.recent.map((item) => ({ ...item }))
+      .sort((a, b) => b.visitedAt - a.visitedAt).slice(0, 6),
+  )
+  const featureSettings = ref({ ...defaults.featureSettings, ...saved.featureSettings })
   const isFavorite = computed(() => (id: string) => favorites.value.includes(id))
   let isClearing = false
 
@@ -75,6 +92,9 @@ export const useAppStore = defineStore('app', () => {
   }
   watch([theme, muted, favorites, recent, featureSettings], persist, { deep: true })
   watch(theme, applyTheme, { immediate: true })
+  watch(() => featureSettings.value.displayFont, (enabled) => {
+    document.documentElement.dataset.displayFont = String(enabled)
+  }, { immediate: true })
 
   function toggleTheme(): void { theme.value = theme.value === 'light' ? 'dark' : 'light' }
   function toggleMuted(): void { muted.value = !muted.value }
@@ -105,5 +125,9 @@ export const useAppStore = defineStore('app', () => {
     clearStorage()
     window.setTimeout(() => { isClearing = false }, 0)
   }
-  return { theme, muted, favorites, recent, featureSettings, isFavorite, toggleTheme, toggleMuted, toggleFavorite, markVisited, updateFeatureSettings, clearAllData }
+  return {
+    theme, muted, favorites, recent, featureSettings, isFavorite,
+    toggleTheme, toggleMuted, toggleFavorite, markVisited,
+    updateFeatureSettings, clearAllData,
+  }
 })

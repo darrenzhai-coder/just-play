@@ -104,10 +104,15 @@ test('番茄钟开始、刷新恢复、暂停和重置', async ({ page }) => {
 test('便签编辑自动保存、刷新恢复与删除撤销', async ({ page }) => {
   await page.goto('./#/tools/notes')
   await page.getByTestId('add-note').click()
+  const createdAt = await page.getByTestId('note-updated').getAttribute('datetime')
+  await page.waitForTimeout(20)
   await page.locator('[data-note-title]').fill('周末清单')
+  await expect(page.getByTestId('note-updated')).not.toHaveAttribute('datetime', createdAt ?? '')
   await page.getByRole('textbox', { name: /便签正文/ }).fill('去公园散步\n买一束花')
+  const editedAt = await page.getByTestId('note-updated').getAttribute('datetime')
   await expect(page.getByTestId('save-status')).toHaveText('所有更改已保存')
   await page.reload()
+  await expect(page.getByTestId('note-updated')).toHaveAttribute('datetime', editedAt ?? '')
   await expect(page.locator('[data-note-title]')).toHaveValue('周末清单')
   await expect(page.getByRole('textbox', { name: /便签正文/ })).toHaveValue('去公园散步\n买一束花')
   await page.getByRole('button', { name: '删除便签 周末清单', exact: true }).click()
@@ -213,4 +218,84 @@ test('360px 移动视口导航可用且八个页面无横向溢出', async ({ pa
     const sizes = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth }))
     expect(sizes.width, path).toBeLessThanOrEqual(sizes.viewport)
   }
+})
+test('收藏显示 toast 且独立震动设置刷新后保留', async ({ page }) => {
+  await goHome(page)
+  await page.getByRole('button', { name: '收藏泡泡纸', exact: true }).click()
+  await expect(page.getByTestId('global-toast')).toHaveText('已收藏泡泡纸')
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  const haptics = page.getByTestId('haptics-toggle')
+  await expect(haptics).toHaveAttribute('aria-checked', 'true')
+  await haptics.click()
+  await expect(haptics).toHaveAttribute('aria-checked', 'false')
+  await page.reload()
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await expect(page.getByTestId('haptics-toggle')).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: '全局声音', exact: true })).toHaveAttribute('aria-checked', 'true')
+})
+
+test('减少动态偏好下弹窗立即完成退出', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await goHome(page)
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '游乐场设置', exact: true })
+  await expect(dialog).toBeVisible()
+  await page.getByRole('button', { name: '关闭弹窗', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+})
+test('八个功能页面的可见文字均不小于 10px', async ({ page }) => {
+  for (const [id] of features) {
+    const feature = features.find((item) => item[0] === id)
+    if (!feature) continue
+    const route = feature[0] === 'bubble' || feature[0] === 'muyu' || feature[0] === 'clicker' || feature[0] === 'childhood'
+      ? `games/${id}` : `tools/${id}`
+    await page.goto(`./#/${route}`)
+    const violations = await page.evaluate(() => {
+      const elements = Array.from(document.querySelectorAll<HTMLElement>('body *'))
+      return elements.flatMap((element) => {
+        const hasDirectText = Array.from(element.childNodes).some((node) =>
+          node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()))
+        const size = Number.parseFloat(getComputedStyle(element).fontSize)
+        if (!hasDirectText || element.getClientRects().length === 0 || size >= 10) return []
+        return [{ tag: element.tagName, className: element.className, size, text: element.textContent?.trim() }]
+      })
+    })
+    expect(violations, route).toEqual([])
+  }
+})
+
+test('展示字体可关闭且字体加载失败时页面正常', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await goHome(page)
+  await expect(page.locator('html')).toHaveAttribute('data-display-font', 'true')
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await page.getByTestId('display-font-toggle').click()
+  await expect(page.locator('html')).toHaveAttribute('data-display-font', 'false')
+  const family = await page.locator('.hero h1').evaluate((element) => getComputedStyle(element).fontFamily)
+  expect(family).not.toContain('JustPlayDisplay')
+  await page.getByTestId('display-font-toggle').click()
+  await page.route('**/*.woff2', (route) => route.abort())
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '就是玩！', exact: true })).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+test('桌面分组导航默认折叠、可直达并记忆展开态', async ({ page }) => {
+  await goHome(page)
+  const gamesGroup = page.getByTestId('nav-group-games')
+  const toolsGroup = page.getByTestId('nav-group-tools')
+  await expect(gamesGroup).toHaveAttribute('aria-expanded', 'false')
+  await expect(toolsGroup).toHaveAttribute('aria-expanded', 'false')
+  await gamesGroup.click()
+  await expect(gamesGroup).toHaveAttribute('aria-expanded', 'true')
+  await page.getByTestId('nav-feature-childhood').click()
+  await expect(page.getByRole('heading', { name: '童年记忆玩具合集', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(gamesGroup).toHaveAttribute('aria-expanded', 'true')
+  await expect(toolsGroup).toHaveAttribute('aria-expanded', 'false')
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expect(page.getByRole('navigation', { name: '功能直达', exact: true })).toBeHidden()
+  const mainNavigation = page.getByRole('navigation', { name: '主导航', exact: true })
+  await expect(mainNavigation.getByRole('link')).toHaveCount(3)
+  await expect(page.getByRole('button', { name: '设置', exact: true })).toBeVisible()
 })

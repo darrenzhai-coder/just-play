@@ -2,15 +2,21 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
 import FeaturePage from '../../components/FeaturePage.vue'
-import { createNote, deleteNote, isNoteArray, noteColors, serializeNotes, type Note, type NoteColor } from '../../modules/notes'
-import { readStorage, writeStorage } from '../../services/storage'
+import {
+  createNote, deleteNote, isNoteArray, noteColors, serializeNotes, updateNote,
+  type Note, type NoteColor,
+} from '../../modules/notes'
+import { readStorage } from '../../services/storage'
+import { writeStorageWithFeedback as writeStorage } from '../../services/storageFeedback'
 
 const notes = ref<Note[]>(readStorage<Note[]>('notes', [], isNoteArray))
 const saveState = ref<'saved' | 'saving' | 'error'>('saved')
 const deleted = ref<{ note: Note; index: number }>()
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let undoTimer: ReturnType<typeof setTimeout> | undefined
-const colorNames: Record<NoteColor, string> = { yellow: '奶油黄', pink: '珊瑚粉', mint: '薄荷绿', violet: '雾紫色' }
+const colorNames: Record<NoteColor, string> = {
+  yellow: '奶油黄', pink: '珊瑚粉', mint: '薄荷绿', violet: '雾紫色',
+}
 
 function saveNow(): void {
   if (saveTimer !== undefined) clearTimeout(saveTimer)
@@ -24,7 +30,10 @@ function scheduleSave(): void {
 }
 watch(notes, scheduleSave, { deep: true })
 async function addNote(example = false): Promise<void> {
-  const note = createNote(crypto.randomUUID(), Date.now(), noteColors[notes.value.length % noteColors.length] ?? 'yellow')
+  const note = createNote(
+    crypto.randomUUID(), Date.now(),
+    noteColors[notes.value.length % noteColors.length] ?? 'yellow',
+  )
   if (example) {
     note.title = '欢迎来到口袋便签'
     note.body = '点这里就能编辑。\n\n可以记下灵感、清单，或者今天的一点小确幸。\n所有内容都会自动保存在当前浏览器。'
@@ -32,6 +41,9 @@ async function addNote(example = false): Promise<void> {
   notes.value.unshift(note)
   await nextTick()
   document.querySelector<HTMLInputElement>(`[data-note-title="${note.id}"]`)?.focus()
+}
+function editNote(id: string, patch: Partial<Pick<Note, 'title' | 'body' | 'color'>>): void {
+  notes.value = updateNote(notes.value, id, patch, Date.now())
 }
 function removeNote(note: Note): void {
   const index = notes.value.findIndex((item) => item.id === note.id)
@@ -56,9 +68,15 @@ onBeforeUnmount(() => { saveNow(); if (undoTimer !== undefined) clearTimeout(und
     <div class="notes-toolbar"><span>{{ notes.length }} 张便签</span><span class="save-status" :class="saveState" role="status" data-testid="save-status"><i />{{ saveState === 'saving' ? '正在保存…' : saveState === 'error' ? '保存失败，请检查浏览器存储权限' : '所有更改已保存' }}</span></div>
     <div v-if="notes.length" class="notes-grid" data-testid="notes-grid">
       <article v-for="note in notes" :key="note.id" class="note-card" :class="`note-${note.color}`" :data-testid="`note-${note.id}`">
-        <div class="note-top"><input v-model="note.title" class="note-title" :data-note-title="note.id" maxlength="60" placeholder="无标题" :aria-label="`便签标题 ${note.id}`" /><button class="delete-note" type="button" :aria-label="`删除便签 ${note.title || '无标题'}`" title="删除，可撤销" @click="removeNote(note)"><AppIcon name="trash" :size="17" /></button></div>
-        <textarea v-model="note.body" class="note-body" maxlength="5000" placeholder="写点什么吧…" :aria-label="`便签正文 ${note.id}`" />
-        <footer><div class="note-colors" role="group" aria-label="便签颜色"><button v-for="color in noteColors" :key="color" type="button" :class="[`color-${color}`, { selected: note.color === color }]" :aria-label="colorNames[color]" :aria-pressed="note.color === color" @click="note.color = color"><span /></button></div><time :datetime="new Date(note.updatedAt).toISOString()">{{ new Date(note.updatedAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }) }}</time></footer>
+        <div class="note-top">
+          <input :value="note.title" class="note-title" :data-note-title="note.id" maxlength="60" placeholder="无标题" :aria-label="`便签标题 ${note.id}`" @input="editNote(note.id, { title: ($event.target as HTMLInputElement).value })" />
+          <button class="delete-note" type="button" :aria-label="`删除便签 ${note.title || '无标题'}`" title="删除，可撤销" @click="removeNote(note)"><AppIcon name="trash" :size="17" /></button>
+        </div>
+        <textarea :value="note.body" class="note-body" maxlength="5000" placeholder="写点什么吧…" :aria-label="`便签正文 ${note.id}`" @input="editNote(note.id, { body: ($event.target as HTMLTextAreaElement).value })" />
+        <footer>
+          <div class="note-colors" role="group" aria-label="便签颜色"><button v-for="color in noteColors" :key="color" type="button" :class="[`color-${color}`, { selected: note.color === color }]" :aria-label="colorNames[color]" :aria-pressed="note.color === color" @click="editNote(note.id, { color })"><span /></button></div>
+          <time :datetime="new Date(note.updatedAt).toISOString()" data-testid="note-updated">最近更新 {{ new Date(note.updatedAt).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }) }}</time>
+        </footer>
       </article>
     </div>
     <div v-else class="notes-empty" data-testid="notes-empty"><span><AppIcon name="note" :size="38" /></span><h3>口袋还空着</h3><p>写一张便签，或者从示例开始。</p><div><button class="button" type="button" @click="addNote()"><AppIcon name="plus" :size="17" />新建便签</button><button class="button button-secondary" type="button" data-testid="example-note" @click="addNote(true)">看看示例</button></div></div>
